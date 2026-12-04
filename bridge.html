@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stockfish Mobile Test</title>
+<title>Stockfish Mobile Bridge</title>
 <style>
 body {
   background: #0b1020;
@@ -17,73 +17,63 @@ h2 { color: #b99aff; }
   background: #202a42;
   padding: 16px;
   border-radius: 12px;
-  margin: 16px 0;
-}
-button {
-  background: #b99aff;
-  color: #101020;
-  border: 0;
-  border-radius: 9px;
-  padding: 12px 18px;
-  font-weight: bold;
-}
-pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: #171e32;
-  padding: 12px;
-  border-radius: 10px;
 }
 </style>
 </head>
 <body>
-<h2>Stockfish Mobile Test</h2>
-<div id="status">Starting test...</div>
-<button id="start">Start Stockfish</button>
-<pre id="output">Waiting for engine...</pre>
+<h2>Stockfish Mobile Bridge</h2>
+<div id="status">Bridge ready. Waiting for Chess Studio...</div>
 
 <script>
 let worker = null;
 const status = document.getElementById("status");
-const output = document.getElementById("output");
 
-function log(message) {
-  output.textContent += "\n" + message;
+function sendToParent(data) {
+  parent.postMessage({
+    type: "STOCKFISH",
+    data: String(data)
+  }, "*");
 }
 
-document.getElementById("start").onclick = function() {
-  if (worker) {
-    log("Engine already started.");
-    return;
+window.addEventListener("message", function(event) {
+  const message = event.data;
+
+  if (message === "START_STOCKFISH") {
+    if (worker) return;
+
+    status.textContent = "Starting Stockfish...";
+
+    try {
+      worker = new Worker(
+        "./stockfish-19-lite-single.js"
+      );
+
+      worker.onmessage = function(e) {
+        sendToParent(e.data);
+
+        if (String(e.data).includes("uciok")) {
+          status.textContent = "Stockfish is running!";
+        }
+      };
+
+      worker.onerror = function(e) {
+        status.textContent = "Engine error: " + e.message;
+        sendToParent("ENGINE ERROR: " + e.message);
+      };
+
+      worker.postMessage("uci");
+    } catch (error) {
+      status.textContent = "Could not start: " + error.message;
+      sendToParent("ENGINE ERROR: " + error.message);
+    }
   }
 
-  status.textContent = "Loading Stockfish...";
-  output.textContent = "";
-
-  try {
-    worker = new Worker("./stockfish-19-lite-single.js");
-
-    worker.onmessage = function(event) {
-      const message = String(event.data);
-      log(message);
-
-      if (message.includes("uciok")) {
-        status.textContent = "Stockfish is running!";
-      }
-    };
-
-    worker.onerror = function(error) {
-      status.textContent = "Engine error!";
-      log("ERROR: " + error.message);
-    };
-
-    worker.postMessage("uci");
-    log("Sent UCI command.");
-  } catch (error) {
-    status.textContent = "Could not start engine.";
-    log(error.message);
+  if (message && message.type === "ENGINE_COMMAND") {
+    if (worker) {
+      worker.postMessage(message.command);
+    }
   }
-};
+});
 </script>
 </body>
 </html>
