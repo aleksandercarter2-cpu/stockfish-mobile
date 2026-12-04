@@ -3,31 +3,87 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Stockfish Mobile Bridge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stockfish Mobile Test</title>
+<style>
+body {
+  background: #0b1020;
+  color: #eee;
+  font-family: Arial, sans-serif;
+  padding: 24px;
+}
+h2 { color: #b99aff; }
+#status {
+  background: #202a42;
+  padding: 16px;
+  border-radius: 12px;
+  margin: 16px 0;
+}
+button {
+  background: #b99aff;
+  color: #101020;
+  border: 0;
+  border-radius: 9px;
+  padding: 12px 18px;
+  font-weight: bold;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #171e32;
+  padding: 12px;
+  border-radius: 10px;
+}
+</style>
 </head>
 <body>
-<h2>Stockfish mobile bridge is ready.</h2>
+<h2>Stockfish Mobile Test</h2>
+<div id="status">Starting test...</div>
+<button id="start">Start Stockfish</button>
+<pre id="output">Waiting for engine...</pre>
+
 <script>
 let worker = null;
+const status = document.getElementById("status");
+const output = document.getElementById("output");
 
-window.addEventListener("message", function(event) {
-  if (event.data === "START_STOCKFISH" && !worker) {
+function log(message) {
+  output.textContent += "\n" + message;
+}
+
+document.getElementById("start").onclick = function() {
+  if (worker) {
+    log("Engine already started.");
+    return;
+  }
+
+  status.textContent = "Loading Stockfish...";
+  output.textContent = "";
+
+  try {
     worker = new Worker("./stockfish-19-lite-single.js");
 
-    worker.onmessage = function(e) {
-      parent.postMessage({
-        type: "STOCKFISH",
-        data: String(e.data)
-      }, "*");
+    worker.onmessage = function(event) {
+      const message = String(event.data);
+      log(message);
+
+      if (message.includes("uciok")) {
+        status.textContent = "Stockfish is running!";
+      }
+    };
+
+    worker.onerror = function(error) {
+      status.textContent = "Engine error!";
+      log("ERROR: " + error.message);
     };
 
     worker.postMessage("uci");
+    log("Sent UCI command.");
+  } catch (error) {
+    status.textContent = "Could not start engine.";
+    log(error.message);
   }
-
-  if (event.data && event.data.type === "ENGINE_COMMAND" && worker) {
-    worker.postMessage(event.data.command);
-  }
-});
+};
 </script>
 </body>
 </html>
