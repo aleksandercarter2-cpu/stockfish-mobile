@@ -1,0 +1,33 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Stockfish Mobile Bridge</title>
+</head>
+<body>
+<h2>Stockfish mobile bridge is ready.</h2>
+<script>
+let worker = null;
+
+window.addEventListener("message", function(event) {
+  if (event.data === "START_STOCKFISH" && !worker) {
+    worker = new Worker("./stockfish-19-lite-single.js");
+
+    worker.onmessage = function(e) {
+      parent.postMessage({
+        type: "STOCKFISH",
+        data: String(e.data)
+      }, "*");
+    };
+
+    worker.postMessage("uci");
+  }
+
+  if (event.data && event.data.type === "ENGINE_COMMAND" && worker) {
+    worker.postMessage(event.data.command);
+  }
+});
+</script>
+</body>
+</html>
